@@ -1,0 +1,11 @@
+node_modules
+**/node_modules
+.git
+frontend/dist
+*.db
+*.db-journal
+.env
+**/.env
+.agents
+docs
+backend/PLANO_*.md
