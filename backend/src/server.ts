@@ -13,10 +13,48 @@ const auth = new ServicoAuth(repoUsuario);
 const json = (dados: unknown, status = 200) =>
   new Response(JSON.stringify(dados), { status, headers: { 'Content-Type': 'application/json' } });
 
-Deno.serve({ port: 3000 }, async (req) => {
+const ROTAS_API = new Set(['auth', 'resumo', 'relatorio', 'categorias', 'orcamentos', 'contas', 'lancamentos']);
+const MIME: Record<string, string> = {
+  html: 'text/html; charset=utf-8',
+  js: 'application/javascript; charset=utf-8',
+  css: 'text/css; charset=utf-8',
+  svg: 'image/svg+xml',
+  png: 'image/png',
+  ico: 'image/x-icon',
+  json: 'application/json; charset=utf-8',
+};
+
+const distDir = Deno.env.get('FRONTEND_DIST')
+  ? new URL(`file://${Deno.env.get('FRONTEND_DIST')!.replace(/\\/g, '/')}/`)
+  : new URL('../../frontend/dist/', import.meta.url);
+
+async function servirFrontend(pathname: string): Promise<Response> {
+  const rel = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
+  if (rel.includes('..')) return json({ erro: 'Caminho inválido.' }, 400);
+  try {
+    const bytes = await Deno.readFile(new URL(rel, distDir));
+    const ext = rel.split('.').pop()?.toLowerCase() ?? '';
+    return new Response(bytes, { status: 200, headers: { 'Content-Type': MIME[ext] ?? 'application/octet-stream' } });
+  } catch {
+    try {
+      const indexBytes = await Deno.readFile(new URL('index.html', distDir));
+      return new Response(indexBytes, { status: 200, headers: { 'Content-Type': MIME.html } });
+    } catch {
+      return json({ erro: 'Rota não encontrada.' }, 404);
+    }
+  }
+}
+
+const port = Number(Deno.env.get('PORT') ?? 3000);
+
+Deno.serve({ port, hostname: '0.0.0.0' }, async (req) => {
   const url = new URL(req.url);
   const [recurso, id, acao] = url.pathname.split('/').filter(Boolean);
   const m = req.method;
+
+  if (!ROTAS_API.has(recurso ?? '') && m === 'GET') {
+    return await servirFrontend(url.pathname);
+  }
 
   try {
     const corpo = m === 'POST' || m === 'PATCH' || m === 'PUT' ? await req.json().catch(() => ({})) : {};
